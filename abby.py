@@ -28,42 +28,6 @@ def collision_check(checker, target, offset):
     else:
         return True
 
-# Check collision of "checker" against a "Stuff" list of objects
-def collisions_check(checker, stuff, offset):
-    for target in stuff:
-        if target == checker:
-            continue
-        if collision_check(checker, target, offset):
-            return True
-    return False
-
-# Move the "checker" entity in the specified direction but stop if we hit something
-def move_in_direction(checker, stuff, dx, dy):
-    # If the vector is zero, we can just bail out
-    if dx == 0 and dy == 0:
-        return
-
-    # If the target destination has no collisions, move us right there
-    if not collisions_check(checker, stuff, [dx, dy]):
-        checker.pos_X += dx
-        checker.pos_Y += dy
-        return
-
-    # Divide the movement into small steps to check for collisions, and stop when we hit something
-    steps = 20
-
-    for step in range(1, steps + 1):
-        # So the fraction is like 1/20, 2/20, 3/20, ..., 20/20. This is how far along the movement we are.
-        fraction = step / steps
-
-        # As soon as we find a collision, we can stop checking further steps.
-        if collisions_check(checker, stuff, [dx * fraction, dy * fraction]):
-            break
-
-        # If we didn't collide, we can move
-        checker.pos_X = checker.pos_X + dx * fraction
-        checker.pos_Y = checker.pos_Y + dy * fraction
-
 class Entity:
     def __init__(self, name, width, height, pos_X, pos_Y, colour, mobile):
         self.name = name
@@ -76,13 +40,30 @@ class Entity:
         self.vel_Y = 0
         self.hitbox = pygame.Rect((pos_X, pos_Y, width, height))
         self.mobile = mobile
+        self.falling = False
 
     def exist(self):
         if self.mobile:
-            move_in_direction(self, stuff, self.vel_X, self.vel_Y)
-            
+            for target in stuff:
+                if target == self:
+                    continue
+                else:
+                    # check collision:
+
+                    if not collision_check(self, target, [self.vel_X, self.vel_Y]):
+                        continue
+                    else:            
+                        # snap to top
+                        if self.pos_Y + (self.height / 2) < target.pos_Y - (target.height / 2):
+                            self.pos_Y = target.pos_Y + (target.height / 2) - (self.height / 2)
+                        elif self.pos_Y - (self.height / 2) > target.pos_Y + (target.height / 2):
+                            self.pos_Y = target.pos_Y - (target.height / 2) - (self.height / 2)
+                        self.vel_Y = 0
+            self.pos_X += self.vel_X
+            self.pos_Y += self.vel_Y
+       
         # gravity
-        if collisions_check(self, stuff, [0, 1]) == False:
+        if self.falling == True:
             self.vel_Y += gravity
         else:
             self.vel_Y = 0
@@ -95,20 +76,20 @@ class Character(Entity):
         key = pygame.key.get_pressed()
 
         if key[pygame.K_a] == True:
-            move_in_direction(self, stuff, -5, 0)
+            self.pos_X += -5
        
         if key[pygame.K_d] == True:
-            move_in_direction(self, stuff, 5, 0)
+            self.pos_X += 5
 
         if key[pygame.K_SPACE] == True:
             for target in stuff:
-                if target == self:
-                    continue
-                else:
-                    # check collision:
-    
-                    if collision_check(self, target, [0, 10]):
-                        self.vel_Y = -7
+                        if target == self:
+                            continue
+                        else:
+                            # check collision:
+           
+                            if collision_check(self, target, [0, 10]):
+                                self.vel_Y = -7
        
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -132,10 +113,10 @@ stuff = []
 player = Character("player", 50, 95, 400, 200, (255, 0, 0), True)
 stuff.append(player)
 
-box = Entity("box", 100, 130, 60, 350, (90, 90, 225), True)
+box = Entity("box", 100, 130, 60, 500, (90, 90, 225), True)
 stuff.append(box)
 
-box2 = Entity("box2", 100, 130, 500, 350, (90, 90, 225), True)
+box2 = Entity("box2", 100, 130, 500, 500, (90, 90, 225), True)
 stuff.append(box2)
 
 ground = Entity("ground", 800, 100, 0, 500, (0, 150, 0), False)
@@ -152,6 +133,51 @@ while run:
     for i in stuff:
         i.exist()
         pygame.draw.rect(screen, i.colour, i.hitbox)
+
+    # collision
+    for checker in stuff:
+        if checker.mobile == False:
+            continue
+        for target in stuff:
+            if target == checker:
+                continue
+            else:
+                # check collision:
+                colliding = False
+
+                if not collision_check(checker, target, [0, 0]):
+                    pass
+
+                else:
+                    print(str(checker.name), "colliding")
+                   
+                    # move away
+                    checker_centre_X = checker.pos_X + checker.width / 2
+                    checker_centre_Y = checker.pos_Y + checker.height / 2
+                    target_centre_X = target.pos_X + target.width / 2
+                    target_centre_Y = target.pos_Y + target.height / 2
+
+                    offset_X = checker_centre_X - target_centre_X
+                    offset_Y = checker_centre_Y - target_centre_Y
+
+                    magnitude = hypo(offset_X, offset_Y)
+
+                    offset_X /= magnitude
+                    offset_Y /= magnitude
+
+                    offset_X *= offset_multi
+                    offset_Y *= offset_multi
+
+                    checker.pos_X += offset_X
+                    checker.pos_Y += offset_Y
+
+                    colliding = True
+
+                if colliding:
+                    checker.falling = False
+                else:
+                    checker.falling = True
+                   
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
